@@ -83,7 +83,7 @@ const trimIndent = (str: string) => {
         if (s.indexOf(wholeindent) !== 0) {
           return str;
         }
-        split[i] = s.substr(wholeindent.length);
+        split[i] = s.slice(wholeindent.length);
       }
 
       str = split.join('\n');
