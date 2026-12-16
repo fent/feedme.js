@@ -6,6 +6,7 @@ feedme.js is an RSS/Atom/JSON feed parser. How is this different from the other 
 [![npm](https://img.shields.io/npm/v/feedme.svg)](https://www.npmjs.com/package/feedme)
 [![Node.js CI](https://github.com/fent/feedme.js/actions/workflows/nodejs.yml/badge.svg)](https://github.com/fent/feedme.js/actions/workflows/nodejs.yml)
 [![codecov](https://codecov.io/gh/fent/feedme.js/branch/master/graph/badge.svg)](https://codecov.io/gh/fent/feedme.js)
+[![CodSpeed Badge](https://img.shields.io/endpoint?url=https://codspeed.io/badge.json)](https://codspeed.io/fent/feedme.js)
 
 
 # Usage
