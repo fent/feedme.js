@@ -1,5 +1,6 @@
-import { Writable } from 'node:stream';
-import { default as clarinet } from 'clarinet';
+import type { EventEmitter } from 'node:events';
+import { StringDecoder } from 'node:string_decoder';
+import { type CParser, default as clarinet } from 'clarinet';
 import type { Feed, Parser } from './parser';
 
 type JSONValue = string | boolean | null;
@@ -40,17 +41,17 @@ const cleanObject = (obj: JSONObject) => {
  *
  * @param buffer If true, will buffer entire object.
  */
-export default class JSONFeedParser extends Writable implements Parser {
-  _buffer: boolean;
-  parser: Writable;
+export default class JSONFeedParser implements Parser {
+  private _buffer: boolean;
+  private _parser: CParser;
+  private _decoder = new StringDecoder('utf8');
   private _currObj: JSONAny;
   private _currKey: string | number;
 
-  constructor(buffer: boolean) {
-    super();
+  constructor(buffer: boolean, emitter: EventEmitter) {
     this._buffer = buffer;
-    const parser = clarinet.createStream() as unknown as Writable;
-    this.parser = parser;
+    const parser = clarinet.parser();
+    this._parser = parser;
     type StackItem = {
       obj: JSONAny;
       key: string | number;
@@ -62,13 +63,13 @@ export default class JSONFeedParser extends Writable implements Parser {
     let inArray = false;
     let feedJustFound = false;
 
-    // Look feed object in case this is a json encoded atom feed.
-    // Place these underlying keys onto the root object.
-    const findfeed = (key: string) => {
+    // Look for a `feed` object in case this is a JSON-encoded Atom feed,
+    // and place its keys onto the root object.
+    const checkFeed = (key: string) => {
       if (key === 'feed') {
         feedJustFound = true;
-        parser.removeListener('openobject', findfeed);
-        parser.removeListener('key', findfeed);
+        parser.onopenobject = onopenobject;
+        parser.onkey = onkey;
       }
     };
 
@@ -76,7 +77,7 @@ export default class JSONFeedParser extends Writable implements Parser {
       feedJustFound = false;
       (this._currObj as JSONObject)[this._currKey] = value;
       if (stack.length === 1) {
-        parser.emit(this._currKey as string, value);
+        emitter.emit(this._currKey as string, value);
         if (!buffer) {
           delete (this._currObj as JSONObject)[this._currKey as string];
         }
@@ -125,7 +126,7 @@ export default class JSONFeedParser extends Writable implements Parser {
 
       // Emit key in feed if curr is parent.
       if (stack.length === 1) {
-        parser.emit(`${this._currKey}`, currObj[this._currKey]);
+        emitter.emit(`${this._currKey}`, currObj[this._currKey]);
         if (!buffer) {
           delete currObj[this._currKey];
         }
@@ -140,7 +141,7 @@ export default class JSONFeedParser extends Writable implements Parser {
               ? 'item'
               : (stack[1].key as string);
           const data = currArr[this._currKey as number];
-          parser.emit(event, data);
+          emitter.emit(event, data);
           if (!buffer) {
             currArr.pop();
           }
@@ -181,28 +182,30 @@ export default class JSONFeedParser extends Writable implements Parser {
       }
     };
 
-    parser.on('openobject', findfeed);
-    parser.on('key', findfeed);
-    parser.on('value', onvalue);
-    parser.on('openobject', onopenobject);
-    parser.on('key', onkey);
-    parser.on('closeobject', oncloseobject);
-    parser.on('openarray', onopenarray);
-    parser.on('closearray', onclosearray);
+    parser.onopenobject = (key: string) => {
+      checkFeed(key);
+      onopenobject(key);
+    };
+    parser.onkey = (key: string) => {
+      checkFeed(key);
+      onkey(key);
+    };
+    parser.onvalue = onvalue;
+    parser.oncloseobject = oncloseobject;
+    parser.onopenarray = onopenarray;
+    parser.onclosearray = onclosearray;
+    parser.onerror = (err: Error) => {
+      emitter.emit('error', err);
+    };
   }
 
-  _write(
-    chunk: Buffer,
-    encoding: BufferEncoding,
-    callback: (err?: Error | null) => void,
-  ) {
-    this.parser.write(chunk, encoding);
-    callback(null);
+  write(chunk: Buffer) {
+    this._parser.write(this._decoder.write(chunk));
   }
 
-  _final(callback: (err?: Error | null) => void) {
-    this.parser.end();
-    callback(null);
+  end() {
+    this._parser.write(this._decoder.end());
+    this._parser.close();
   }
 
   done() {

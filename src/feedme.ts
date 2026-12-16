@@ -50,28 +50,14 @@ class FeedMe extends Writable {
     this._buffer = buffer;
   }
 
-  _proxyEvents() {
-    const parserEmit = this._parser.parser.emit;
-    this._parser.parser.emit = (
-      event: string | symbol,
-      ...args: unknown[]
-    ): boolean => {
-      parserEmit.apply(this._parser.parser, [event, ...args]);
-      if (event !== 'error') {
-        return this.emit(event, ...args);
-      }
-      return true;
-    };
-    this._parser.parser.on('error', this.emit.bind(this, 'error'));
-  }
-
   _write(
     data: Buffer,
-    encoding: BufferEncoding,
+    _encoding: BufferEncoding,
     callback: (err?: Error | null) => void,
   ) {
     if (this._parser) {
-      this._parser.write(data, encoding, callback);
+      this._parser.write(data);
+      callback();
       return;
     }
 
@@ -88,24 +74,25 @@ class FeedMe extends Writable {
 
     if (rest[0] === 0x3c) {
       // <
-      this._parser = new XMLFeedParser(this._buffer);
+      this._parser = new XMLFeedParser(this._buffer, this);
     } else if (rest[0] === 0x7b || rest[0] === 0x5b) {
       // { or [
-      this._parser = new JSONFeedParser(this._buffer);
+      this._parser = new JSONFeedParser(this._buffer, this);
       this.emit('type', 'json');
     } else {
       callback(new Error('Not a correctly formatted feed'));
       return;
     }
 
-    this._proxyEvents();
     this._prefix = [];
-    this._parser.write(rest, encoding, callback);
+    this._parser.write(rest);
+    callback();
   }
 
   _final(callback: (err?: Error | null) => void) {
     if (this._parser) {
-      this._parser.end(callback);
+      this._parser.end();
+      callback(null);
     } else if (Buffer.concat(this._prefix).length) {
       callback(new Error('Not a correctly formatted feed'));
     } else {

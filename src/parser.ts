@@ -1,5 +1,3 @@
-import type { Writable } from 'node:stream';
-
 export type FeedObject =
   | string
   | {
@@ -14,8 +12,8 @@ export type Feed = {
   [key: string]: FeedObject | FeedObject[];
 };
 
-export interface Parser extends Writable {
-  _buffer: boolean;
-  parser: Writable;
+export interface Parser {
+  write(chunk: Buffer): void;
+  end(): void;
   done(): Feed | undefined;
 }

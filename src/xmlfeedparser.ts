@@ -1,7 +1,9 @@
-import { Writable } from 'node:stream';
+import type { EventEmitter } from 'node:events';
+import { StringDecoder } from 'node:string_decoder';
 import {
   type QualifiedAttribute,
   type QualifiedTag,
+  type SAXParser,
   default as sax,
   type Tag,
 } from 'sax';
@@ -99,17 +101,17 @@ const trimIndent = (str: string) => {
  *
  * @param buffer If true, will buffer entire object.
  */
-export default class XMLFeedParser extends Writable implements Parser {
-  _buffer: boolean;
-  parser: Writable;
+export default class XMLFeedParser implements Parser {
+  private _buffer: boolean;
+  private _parser: SAXParser;
+  private _decoder = new StringDecoder('utf8');
   private _root: XMLRoot;
   private _obj: XMLAny;
 
-  constructor(buffer: boolean) {
-    super();
+  constructor(buffer: boolean, emitter: EventEmitter) {
     this._buffer = buffer;
-    const parser = sax.createStream(false, { lowercase: true });
-    this.parser = parser;
+    const parser = sax.parser(false, { lowercase: true });
+    this._parser = parser;
     const stack: {
       obj: XMLObject;
       key: string;
@@ -123,24 +125,25 @@ export default class XMLFeedParser extends Writable implements Parser {
         if (node.name === 'feed') {
           const type = 'atom';
           this._root.type = type;
-          parser.emit('type', type);
+          emitter.emit('type', type);
         }
-        parser.removeListener('opentag', openf1);
-        parser.on('text', ontext);
-        parser.on('cdata', ontext);
-        parser.on('opentag', onopentag);
-        parser.on('closetag', onclosetag);
+        parser.ontext = ontext;
+        parser.oncdata = ontext;
+        parser.onopentag = onopentag;
+        parser.onclosetag = onclosetag;
       } else if (node.name === 'rss' || node.name === 'rdf:rdf') {
         const type = `rss ${node.attributes.version || '1.0'}`;
         this._root.type = type;
-        parser.emit('type', type);
+        emitter.emit('type', type);
       } else {
-        parser.removeListener('opentag', openf1);
-        parser.emit('error', new Error('Feed type not recognized'));
-        // parser.closed = true;
+        parser.onopentag = undefined as unknown as typeof openf1;
+        emitter.emit('error', new Error('Feed type not recognized'));
       }
     };
-    parser.on('opentag', openf1);
+    parser.onopentag = openf1;
+    parser.onerror = (err: Error) => {
+      emitter.emit('error', err);
+    };
 
     const ontext = (text: string) => {
       // Make sure text events are text and not just whitespace.
@@ -193,7 +196,7 @@ export default class XMLFeedParser extends Writable implements Parser {
         // Some feeds will contain a summary of items at the top.
         // Ignore this.
         if (key !== 'items' || Array.isArray(data)) {
-          parser.emit(skey, data);
+          emitter.emit(skey, data);
           if (!this._buffer) {
             delete this._obj[key];
           }
@@ -202,18 +205,12 @@ export default class XMLFeedParser extends Writable implements Parser {
     };
   }
 
-  _write(
-    chunk: Buffer,
-    encoding: BufferEncoding,
-    callback: (err?: Error | null) => void,
-  ) {
-    this.parser.write(chunk, encoding);
-    callback(null);
+  write(chunk: Buffer) {
+    this._parser.write(this._decoder.write(chunk));
   }
 
-  _final(callback: (err?: Error | null) => void) {
-    this.parser.end();
-    callback(null);
+  end() {
+    this._parser.write(this._decoder.end()).close();
   }
 
   // Called when done parsing the document.

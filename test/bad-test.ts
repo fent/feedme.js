@@ -52,4 +52,13 @@ describe('Parse a badly formatted feed', () => {
     });
     fs.createReadStream(file).pipe(parser);
   });
+
+  it('Parser gives an error for malformed JSON', (done) => {
+    const parser = new FeedMe();
+    parser.on('error', (err) => {
+      assert.ok(err instanceof Error);
+      done();
+    });
+    parser.end('{');
+  });
 });
