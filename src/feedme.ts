@@ -78,7 +78,8 @@ class FeedMe extends Writable {
     // The feed type may not be decidable from the first chunk, such as when
     // leading whitespace or a BOM arrives on its own or is split up.
     this._prefix.push(data);
-    const buffered = Buffer.concat(this._prefix);
+    const buffered =
+      this._prefix.length === 1 ? data : Buffer.concat(this._prefix);
     const { rest, partialBom } = stripLeading(buffered);
     if (partialBom || rest.length === 0) {
       callback();

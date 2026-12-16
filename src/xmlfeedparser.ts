@@ -28,13 +28,19 @@ type XMLRoot = {
   [key: string]: string | XMLObject | XMLObject[] | XMLAny | undefined;
 };
 
+const WHITESPACE_INDENT_RE = /^\n(?:(?: {2})+|(?: {3})+|\t+)$/;
+const LINE_INDENT_RE = /^((?: {3})+|(?: {2})+|(?: {4})+|(?:\t)+)$/;
+
 /**
  * Convert simple XML elements into text values. Elements with no content
  * become an empty string, including typed empty text elements such as
  * `<summary type="text"></summary>`.
  */
 const cleanObj = (obj: XMLAttribute) => {
-  const keys = Object.keys(obj).length;
+  let keys = 0;
+  for (const _ in obj) {
+    if (++keys > 2) break;
+  }
   const hasOnlyTypeAttribute = keys === 1 && obj.type != null;
   if (obj.text != null) {
     // If this tag has text, trim it.
@@ -59,35 +65,30 @@ const cleanObj = (obj: XMLAttribute) => {
  *     </item>
  */
 const trimIndent = (str: string) => {
-  const split = str.split('\n');
+  // Indented multiline text always starts with a newline.
+  if (str.charCodeAt(0) !== 10) {
+    return str;
+  }
 
-  // The last line should be indented and only contain whitespace.
-  if (split.length > 1) {
-    const rs = /^((?: {3})+|(?: {2})+|(?: {4})+|(?:\t)+)$/m.exec(
-      split[split.length - 1],
-    );
-    if (rs) {
-      // The very first line should be empty.
-      if (split.shift() !== '') {
+  const split = str.split('\n');
+  const rs = LINE_INDENT_RE.exec(split[split.length - 1]);
+  if (rs) {
+    // Remove the empty first line and whitespace-only last line.
+    split.shift();
+    split.pop();
+
+    const wholeindent = rs[0] + rs[1];
+
+    // Remove indent from beginning of every line.
+    for (let i = 0, l = split.length; i < l; i++) {
+      const s = split[i];
+      if (!s.startsWith(wholeindent)) {
         return str;
       }
-
-      // Remove the last line, as it's only whitespace.
-      split.pop();
-
-      const wholeindent = rs[0] + rs[1];
-
-      // Remove indent from beginning of every line.
-      for (let i = 0, l = split.length; i < l; i++) {
-        const s = split[i];
-        if (s.indexOf(wholeindent) !== 0) {
-          return str;
-        }
-        split[i] = s.slice(wholeindent.length);
-      }
-
-      str = split.join('\n');
+      split[i] = s.slice(wholeindent.length);
     }
+
+    return split.join('\n');
   }
 
   return str;
@@ -143,15 +144,11 @@ export default class XMLFeedParser extends Writable implements Parser {
 
     const ontext = (text: string) => {
       // Make sure text events are text and not just whitespace.
-      const rs = /\n(( {3})+|( {2})+|( {4})+|(\t)+)$/m.exec(text);
-      if (rs !== null && rs.index === 0 && rs[0] === rs.input) {
+      if (text.charCodeAt(0) === 10 && WHITESPACE_INDENT_RE.test(text)) {
         return;
       }
       const obj = this._obj as XMLAttribute;
-      if (obj.text == null) {
-        obj.text = '';
-      }
-      obj.text += text;
+      obj.text = obj.text == null ? text : obj.text + text;
     };
 
     // After the root is found, start storing the rest of the document.

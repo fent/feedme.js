@@ -21,13 +21,15 @@ type JSONRoot = JSONObject & {
  */
 const cleanObject = (obj: JSONObject) => {
   if (obj.$t !== undefined) {
-    const keysLength = Object.keys(obj).length;
-    if (keysLength === 1 || (keysLength === 2 && obj.type !== undefined)) {
-      return obj.$t;
-    } else {
-      obj.text = obj.$t;
-      delete obj.$t;
+    let keys = 0;
+    for (const _ in obj) {
+      if (++keys > 2) break;
     }
+    if (keys === 1 || (keys === 2 && obj.type !== undefined)) {
+      return obj.$t;
+    }
+    obj.text = obj.$t;
+    delete obj.$t;
   }
 
   return obj;
@@ -140,7 +142,7 @@ export default class JSONFeedParser extends Writable implements Parser {
           const data = currArr[this._currKey as number];
           parser.emit(event, data);
           if (!buffer) {
-            currArr.splice(this._currKey as number, 1);
+            currArr.pop();
           }
         }
 
