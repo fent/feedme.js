@@ -68,4 +68,12 @@ describe('Parse XML with Windows line endings', () => {
     const parser = await parse(chunks);
     assert.deepEqual(parser.done(), expected);
   });
+
+  it('Handles a chunk that ends with \\r and is not followed by \\n', async () => {
+    const parser = await parse([
+      Buffer.from('<rss><channel><description>one\r'),
+      Buffer.from('two</description></channel></rss>'),
+    ]);
+    assert.equal(parser.done()?.description, 'one\ntwo');
+  });
 });
