@@ -105,6 +105,7 @@ export default class XMLFeedParser implements Parser {
   private _buffer: boolean;
   private _parser: SAXParser;
   private _decoder = new StringDecoder('utf8');
+  private _endsWithCR = false;
   private _root: XMLRoot;
   private _obj: XMLAny;
 
@@ -205,12 +206,27 @@ export default class XMLFeedParser implements Parser {
     };
   }
 
+  /**
+   * Turns `\r\n` and `\r` into `\n`, as XML parsers have to do and sax does not.
+   * A `\r\n` can be split between two chunks.
+   *
+   * @see https://www.w3.org/TR/xml/#sec-line-ends
+   */
+  private _normalizeLineEnds(str: string) {
+    if (!str) {
+      return str;
+    }
+    const start = this._endsWithCR && str.charCodeAt(0) === 10 ? 1 : 0;
+    this._endsWithCR = str.charCodeAt(str.length - 1) === 13;
+    return str.slice(start).replace(/\r\n?/g, '\n');
+  }
+
   write(chunk: Buffer) {
-    this._parser.write(this._decoder.write(chunk));
+    this._parser.write(this._normalizeLineEnds(this._decoder.write(chunk)));
   }
 
   end() {
-    this._parser.write(this._decoder.end()).close();
+    this._parser.write(this._normalizeLineEnds(this._decoder.end())).close();
   }
 
   // Called when done parsing the document.
