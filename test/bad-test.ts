@@ -1,4 +1,4 @@
-import assert from 'node:assert';
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import FeedMe from '../src/feedme';
@@ -32,7 +32,7 @@ describe('Parse a feed with no items', () => {
     const file = path.join(__dirname, 'assets', 'no-items.xml');
     const parser = new FeedMe(true);
     parser.on('finish', () => {
-      assert.equal(parser.done()?.items, 0);
+      assert.deepEqual(parser.done()?.items, []);
       done();
     });
     fs.createReadStream(file).pipe(parser);
