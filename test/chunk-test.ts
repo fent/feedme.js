@@ -52,3 +52,28 @@ describe('Detect feed type across chunks', () => {
     assert.ok(parser instanceof FeedMe);
   });
 });
+
+describe('Parse XML with Windows line endings', () => {
+  const crlf = Buffer.from(rss.toString().replace(/\r?\n/g, '\r\n'));
+
+  it('Gives the same result as with Unix line endings', async () => {
+    const expected = (await parse([rss])).done();
+    const parser = await parse([crlf]);
+    assert.deepEqual(parser.done(), expected);
+  });
+
+  it('Handles line endings split across chunks', async () => {
+    const expected = (await parse([rss])).done();
+    const chunks = Array.from(crlf, (byte) => Buffer.from([byte]));
+    const parser = await parse(chunks);
+    assert.deepEqual(parser.done(), expected);
+  });
+
+  it('Handles a chunk that ends with \\r and is not followed by \\n', async () => {
+    const parser = await parse([
+      Buffer.from('<rss><channel><description>one\r'),
+      Buffer.from('two</description></channel></rss>'),
+    ]);
+    assert.equal(parser.done()?.description, 'one\ntwo');
+  });
+});
