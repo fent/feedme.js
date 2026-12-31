@@ -132,11 +132,14 @@ describe('Parse an RSS 2.0 file', () => {
   describe('with buffer on', () => {
     const parser = new FeedMe(true);
 
-    it('Returns matching Javascript object', (done) => {
+    it('Keeps the feed intact across repeated done() calls', (done) => {
       fs.createReadStream(file1).pipe(parser);
 
       parser.on('finish', () => {
-        assert.deepEqual(parser.done(), feed);
+        const first = parser.done();
+        const second = parser.done();
+        assert.deepEqual(first, feed);
+        assert.deepEqual(second, feed);
         done();
       });
     });

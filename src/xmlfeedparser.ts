@@ -227,14 +227,11 @@ export default class XMLFeedParser implements Parser {
 
   end() {
     this._parser.write(this._normalizeLineEnds(this._decoder.end())).close();
-  }
 
-  // Called when done parsing the document.
-  // Returns entire document in object form.
-  done() {
     if (!this._buffer) {
       return;
     }
+
     let items: XMLObject | XMLObject[];
     if (this._root.item != null) {
       items = this._root.item;
@@ -250,6 +247,9 @@ export default class XMLFeedParser implements Parser {
     }
     this._root.items = items;
     delete this._root.text;
-    return this._root as Feed;
+  }
+
+  done() {
+    return this._buffer ? (this._root as Feed) : undefined;
   }
 }
