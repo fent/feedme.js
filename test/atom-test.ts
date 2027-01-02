@@ -152,12 +152,15 @@ describe('Parse an Atom file', () => {
   });
 
   describe('with buffer on', () => {
-    it('Returns matching Javascript object', (done) => {
+    it('Keeps the feed intact across repeated done() calls', (done) => {
       const parser = new FeedMe(true);
       fs.createReadStream(file).pipe(parser);
 
       parser.on('finish', () => {
-        assert.deepEqual(parser.done(), feed);
+        const first = parser.done();
+        const second = parser.done();
+        assert.deepEqual(first, feed);
+        assert.deepEqual(second, feed);
         done();
       });
     });
